@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0d12">
+<meta name="robots" content="noindex">
+<meta name="description" content="Biểu đồ giá trực tiếp của 16 cặp, dữ liệu TradingView.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Biểu đồ">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Biểu đồ trực tiếp</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0a0d12;--deep:#0b1017;--in:#141b26;--line:#222c3a;--ink:#f1f4f8;--mut:#94a1b5;--am:#f7a928;--ambg:#2b2110}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Be Vietnam Pro",-apple-system,Roboto,Arial,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--am);outline-offset:-2px}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.row{display:flex;gap:7px;padding:8px 12px 0;flex:none}
+#pairs{overflow-x:auto;scrollbar-width:none}#pairs::-webkit-scrollbar{display:none}
+#pairs button,.opt{flex:none;min-height:44px;padding:4px 13px;border:1px solid var(--line);border-radius:10px;background:var(--deep);color:var(--mut);font-weight:600}
+#pairs button[aria-pressed=true],.opt[aria-pressed=true]{border-color:var(--am);color:var(--am);background:var(--ambg)}
+#tf{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px;border:1px solid var(--line);border-radius:10px;background:var(--deep)}
+#tf button{border:0;border-radius:8px;background:none;color:var(--mut);font-weight:600;min-height:38px;padding:0}
+#tf button[aria-pressed=true]{background:var(--am);color:#1a1204}
+#note{flex:none;margin:8px 12px 0;padding:8px 12px;border:1px solid #6b4c14;border-radius:10px;background:var(--ambg);font-size:13px}
+#chart{flex:1;min-height:0;margin-top:8px;border-top:1px solid var(--line);background:var(--deep);display:flex;flex-direction:column}
+#chart .tradingview-widget-container__widget{flex:1;min-height:0}
+#chart .tradingview-widget-copyright{flex:none;font-size:12px;text-align:center;padding:3px;color:var(--mut)}
+a{color:#4aa8ff;text-decoration:none}
+#msg{margin:auto;padding:24px;text-align:center;color:var(--mut)}
+footer{flex:none;display:flex;align-items:center;gap:10px;padding:6px 12px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+footer p{margin:0;flex:1}footer button{flex:none;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--in)}
+[hidden]{display:none!important}
+@media(orientation:landscape) and (max-height:500px){body{display:grid;grid-template:auto 1fr/1fr auto}#pairs{grid-area:1/1}#ctl{grid-area:1/2;width:420px}#chart{grid-area:2/1/3/3}#note,footer{display:none}}
+</style>
+</head>
+<body>
+<h1>Biểu đồ trực tiếp</h1>
+<nav class="row" id="pairs" aria-label="Cặp giao dịch"></nav>
+<div class="row" id="ctl"><div id="tf" role="group" aria-label="Khung thời gian"></div>
+<button class="opt" id="ve" aria-pressed="false">Vẽ</button></div>
+<div id="note" role="status" hidden></div>
+<main id="chart"></main>
+<footer><p id="src"></p><button id="swap">Đổi nguồn giá</button></footer>
+<script>
+// Mỗi cặp: tên, nhóm (để biết giờ nghỉ), các mã TradingView theo thứ tự ưu tiên.
+const PAIRS = {
+  XAUUSD: ['Vàng', 'metal', ['OANDA:XAUUSD', 'FOREXCOM:XAUUSD']],
+  XAGUSD: ['Bạc', 'metal', ['OANDA:XAGUSD', 'FOREXCOM:XAGUSD']],
+  USOIL: ['Dầu WTI', 'future', ['OANDA:WTICOUSD', 'TVC:USOIL']],
+  BTCUSD: ['BTC/USD', 'crypto', ['COINBASE:BTCUSD', 'BITSTAMP:BTCUSD']],
+  ETHUSD: ['ETH/USD', 'crypto', ['COINBASE:ETHUSD', 'BITSTAMP:ETHUSD']],
+  EURUSD: ['EUR/USD', 'fx'], GBPUSD: ['GBP/USD', 'fx'], USDJPY: ['USD/JPY', 'fx'], AUDUSD: ['AUD/USD', 'fx'],
+  NZDUSD: ['NZD/USD', 'fx'], USDCAD: ['USD/CAD', 'fx'], USDCHF: ['USD/CHF', 'fx'], EURJPY: ['EUR/JPY', 'fx'], GBPJPY: ['GBP/JPY', 'fx'],
+  USTEC: ['Nasdaq 100', 'index', ['OANDA:NAS100USD', 'FOREXCOM:NSXUSD']],
+  US500: ['S&P 500', 'index', ['OANDA:SPX500USD', 'FOREXCOM:SPXUSD']],
+};
+for (const id in PAIRS) PAIRS[id][2] ??= ['OANDA:' + id, 'FX_IDC:' + id];
+const FRAMES = { 1: 'M1', 5: 'M5', 15: 'M15', 60: 'H1', 240: 'H4', D: 'D1' };
+const SRC = { OANDA: 'OANDA', FOREXCOM: 'FOREX.com', TVC: 'TradingView', COINBASE: 'Coinbase', BITSTAMP: 'Bitstamp', FX_IDC: 'ICE' };
+// Giờ nghỉ lễ của Exness (UTC); crypto không nghỉ.
+const CLOSED = [
+  ['2026-12-24T21:59Z', '2026-12-27T22:05Z', ['fx']],
+  ['2026-12-24T18:15Z', '2026-12-27T23:05Z', ['metal', 'future', 'index']],
+];
+const $ = id => document.getElementById(id);
+let st = { pair: 'XAUUSD', tf: '15', ve: false, src: {} };
+try { st = { ...st, ...JSON.parse(localStorage.getItem('bieudo') || '{}') }; } catch {}
+const want = new URLSearchParams(location.search).get('cap');
+if (want && Object.hasOwn(PAIRS, want)) st.pair = want;
+if (!Object.hasOwn(PAIRS, st.pair)) st.pair = 'XAUUSD';
+if (!Object.hasOwn(FRAMES, st.tf)) st.tf = '15';
+const save = () => { try { localStorage.setItem('bieudo', JSON.stringify(st)); } catch {} };
+const symbol = () => { const s = PAIRS[st.pair][2]; return s[(st.src[st.pair] || 0) % s.length]; };
+
+function note() {
+  const now = new Date(), [name, kind] = PAIRS[st.pair];
+  const c = CLOSED.find(([a, b, k]) => k.includes(kind) && now >= new Date(a) && now < new Date(b));
+  const weekend = kind !== 'crypto' && (now.getUTCDay() === 6 || (now.getUTCDay() === 0 && now.getUTCHours() < 21));
+  const at = c && new Date(c[1]).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+  $('note').hidden = !(c || weekend);
+  $('note').textContent = c ? `${name}: Exness nghỉ lễ, mở lại ${at}. Giá đứng yên là đúng.` : `${name}: thị trường nghỉ cuối tuần. Giá đứng yên là đúng.`;
+}
+
+function draw() {
+  save(); note();
+  document.querySelectorAll('#pairs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === st.pair));
+  document.querySelectorAll('#tf button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tf === st.tf));
+  $('ve').setAttribute('aria-pressed', st.ve);
+  const sym = symbol(), name = PAIRS[st.pair][0];
+  document.title = name + ' · Biểu đồ trực tiếp';
+  $('src').textContent = `Giá ${SRC[sym.split(':')[0]]}, có thể lệch so với Exness.`;
+  const box = $('chart'), wrap = document.createElement('div'), slot = document.createElement('div'), by = document.createElement('div'), js = document.createElement('script');
+  wrap.className = 'tradingview-widget-container'; wrap.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column';
+  slot.className = 'tradingview-widget-container__widget';
+  by.className = 'tradingview-widget-copyright';
+  by.innerHTML = `<a href="https://www.tradingview.com/symbols/${sym.replace(':', '-')}/" rel="noopener nofollow" target="_blank">Biểu đồ ${name.replace('&', '&amp;')}</a> của TradingView`;
+  js.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'; js.async = true;
+  js.textContent = JSON.stringify({
+    autosize: true, symbol: sym, interval: st.tf, timezone: 'Asia/Ho_Chi_Minh', theme: 'dark', style: '1', locale: 'vi_VN',
+    backgroundColor: '#0b1017', gridColor: 'rgba(34,44,58,0.6)', allow_symbol_change: false, hide_side_toolbar: !st.ve, save_image: false, calendar: false,
+    studies: [{ id: 'MAExp@tv-basicstudies', inputs: { length: 200 } }],
+    support_host: 'https://www.tradingview.com',
+  });
+  js.onerror = () => { box.innerHTML = '<p id="msg">Không tải được biểu đồ TradingView. Kiểm tra mạng rồi bấm lại vào cặp.</p>'; };
+  wrap.append(slot, by, js); box.replaceChildren(wrap);
+}
+
+for (const id in PAIRS) { const b = document.createElement('button'); b.dataset.id = id; b.textContent = PAIRS[id][0]; b.onclick = () => { st.pair = id; draw(); }; $('pairs').append(b); }
+for (const tf in FRAMES) { const b = document.createElement('button'); b.dataset.tf = tf; b.textContent = FRAMES[tf]; b.onclick = () => { st.tf = tf; draw(); }; $('tf').append(b); }
+$('ve').onclick = () => { st.ve = !st.ve; draw(); };
+$('swap').onclick = () => { st.src[st.pair] = ((st.src[st.pair] || 0) + 1) % PAIRS[st.pair][2].length; draw(); };
+draw();
+document.querySelector('#pairs [aria-pressed=true]').scrollIntoView({ inline: 'center', block: 'nearest' });
+setInterval(note, 60000);
+// Điện thoại ngắt kết nối khi app chạy nền lâu: mở lại sau 10 phút thì tải lại biểu đồ. Đang bật Vẽ thì giữ nguyên để không mất nét vẽ.
+let away = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) away = Date.now(); else { note(); if (away && Date.now() - away > 6e5 && !st.ve) draw(); } });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
